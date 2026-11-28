@@ -32,6 +32,39 @@ const char *bionic_override_path(const char *path, char **to_free)
 	return new_path;
 }
 
+/* Owner opt-in disguises for probing RASP/anti-tamper apps. Both are OFF unless
+ * their environment variable is set, so the shipped engine behaves exactly as
+ * before for every app.
+ *   ATL_TRACE_OPEN=1        log every opened path to stderr (what does the app read?)
+ *   ATL_FAKE_MAPS=<file>    serve <file> instead of this process's /proc/self/maps
+ * The maps a protection library reads under ATL list glibc/GTK objects and give the
+ * tampering away; pointing ATL_FAKE_MAPS at an Android-like dump lets us test whether
+ * that read is what blocks activation. */
+static void atl_trace_open(const char *fn, const char *path)
+{
+	static int on = -1;
+	if (on == -1)
+		on = getenv("ATL_TRACE_OPEN") ? 1 : 0;
+	if (on)
+		fprintf(stderr, "ATL_%s %s\n", fn, path);
+}
+
+static const char *atl_fake_maps_path(const char *path)
+{
+	static const char *env;
+	static int inited;
+	if (!inited) { env = getenv("ATL_FAKE_MAPS"); inited = 1; }
+	if (!env || !*env)
+		return NULL;
+	if (!strcmp(path, "/proc/self/maps"))
+		return env;
+	char own[64];
+	snprintf(own, sizeof(own), "/proc/%d/maps", getpid());
+	if (!strcmp(path, own))
+		return env;
+	return NULL;
+}
+
 /* open and fopen overrides */
 int bionic_open(char *path, int oflag, ...)
 {
@@ -39,6 +72,17 @@ int bionic_open(char *path, int oflag, ...)
 	int mode;
 
 	bool free_path = (*apply_path_overrides_func)(&path);
+
+	atl_trace_open("OPEN", path);
+	{
+		const char *fake = atl_fake_maps_path(path);
+		if (fake) {
+			int ffd = open(fake, O_RDONLY);
+			if (free_path)
+				free(path);
+			return ffd;
+		}
+	}
 
 	// Hide TracerPid from /proc/self/status for hideous apps that check for debugger.
 	// Note, since /proc/self/status doesn't get updated anymore, this may break some stuff.
@@ -92,6 +136,17 @@ FILE *bionic_fopen(char *path, const char *restrict mode)
 {
 	FILE *file;
 	bool free_path = (*apply_path_overrides_func)(&path);
+
+	atl_trace_open("FOPEN", path);
+	{
+		const char *fake = atl_fake_maps_path(path);
+		if (fake) {
+			FILE *ff = fopen(fake, mode);
+			if (free_path)
+				free(path);
+			return ff;
+		}
+	}
 
 	file = fopen(path, mode);
 	if(free_path)
