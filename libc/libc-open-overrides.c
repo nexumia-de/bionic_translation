@@ -32,14 +32,16 @@ const char *bionic_override_path(const char *path, char **to_free)
 	return new_path;
 }
 
-/* Owner opt-in disguises for probing RASP/anti-tamper apps. Both are OFF unless
- * their environment variable is set, so the shipped engine behaves exactly as
- * before for every app.
- *   ATL_TRACE_OPEN=1        log every opened path to stderr (what does the app read?)
- *   ATL_FAKE_MAPS=<file>    serve <file> instead of this process's /proc/self/maps
- * The maps a protection library reads under ATL list glibc/GTK objects and give the
- * tampering away; pointing ATL_FAKE_MAPS at an Android-like dump lets us test whether
- * that read is what blocks activation. */
+/* Owner-configurable environment disguise for apps whose anti-tamper/RASP code
+ * inspects the process. Both are OFF unless their environment variable is set, so
+ * the shipped engine behaves exactly as before for every app, and an app's result
+ * only changes when the owner turns a knob on per app. See the fork's
+ * docs/environment-disguise.md and the GMS/integrity decision record.
+ *   ATL_TRACE_OPEN=1      log every opened path to stderr (what does the app read?)
+ *   ATL_FAKE_MAPS=<file>  serve <file> in place of this process's /proc/self/maps
+ * The map a protection library reads under ATL lists glibc/GTK objects that reveal
+ * the non-Android process; ATL_FAKE_MAPS points it at an Android-like dump so the
+ * check passes. */
 static void atl_trace_open(const char *fn, const char *path)
 {
 	static int on = -1;
