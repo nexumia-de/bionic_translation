@@ -1970,7 +1970,9 @@ static int apkenv_reloc_library(soinfo *si, REL_TYPE *rel, size_t count)
 			MARK(rel->r_offset);
 			TRACE_TYPE(RELO, "RELO ABS64 %p <- %p %s\n",
 				   (void *)reloc, (void *)(sym_addr + get_addend(rel)), sym_name);
-			*((ElfW(Addr) *)reloc) += (sym_addr + get_addend(rel));
+			/* RELA: S + A replaces the word, like Android's linker; the word may hold what the
+			 * static linker put there (lld writes the PLT entry for a function pointer) */
+			*((ElfW(Addr) *)reloc) = sym_addr + get_addend(rel);
 			break;
 		case R_AARCH64_ABS32:
 			COUNT_RELOC(RELOC_ABSOLUTE);
