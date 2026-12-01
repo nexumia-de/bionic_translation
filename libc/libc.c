@@ -65,8 +65,13 @@ int __system_property_get(const char *name, char *value)
 {
 	verbose("%s", name);
 
-	if (!strcmp(name, "ro.build.version.sdk"))
-		return snprintf(value, PROP_VALUE_MAX, "%d", 21);
+	if (!strcmp(name, "ro.build.version.sdk")) {
+		/* the runtime sets the API level it reports to Java (Build.VERSION.SDK_INT), so that
+		 * native code sees the same one; 21 when it does not */
+		const char *sdk = getenv("BIONIC_SDK_INT");
+		int level = sdk ? atoi(sdk) : 0;
+		return snprintf(value, PROP_VALUE_MAX, "%d", level > 0 ? level : 21);
+	}
 
 	*value = 0;
 	return 0;
