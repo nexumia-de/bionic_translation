@@ -41,6 +41,12 @@ int bionic___system_property_read(const struct prop_info *prop_info, char *name,
 	return strlen(value);
 }
 
+// no properties are emulated, so there is no n-th one (deprecated, but still exported by bionic)
+const struct prop_info *bionic___system_property_find_nth(unsigned n)
+{
+	return NULL;
+}
+
 // no properties are emulated, so there are none to list
 int bionic___system_property_foreach(void (*propfn)(const struct prop_info *pi, void *cookie), void *cookie)
 {
