@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <unistd.h>
@@ -435,10 +436,56 @@ int bionic_pthread_attr_getdetachstate(bionic_attr_t *attr, int *detachstate)
 	return pthread_attr_getdetachstate(attr->glibc, detachstate);
 }
 
+#if defined(__aarch64__) && defined(__GLIBC__)
+/* Android apps' native code may read bionic's TLS_SLOT_THREAD_ID (tp + 8) and dereference it
+ * (Netflix's libccd9.so reads the first word of pthread_internal_t). On glibc this word is
+ * tcbhead_t.private, which glibc does not use and leaves null: point it at a zeroed block, so the
+ * read sees a thread without list neighbours instead of crashing. ART does the same for its threads. */
+static const uint64_t zero_pthread_internal[128];
+
+static void set_thread_id_slot(void)
+{
+	void **tp;
+	__asm__("mrs %0, tpidr_el0" : "=r"(tp));
+	if (!tp[1])
+		tp[1] = (void *)zero_pthread_internal;
+}
+
+struct thread_start {
+	void *(*start)(void *);
+	void *arg;
+};
+
+static void *thread_start_trampoline(void *p)
+{
+	struct thread_start ts = *(struct thread_start *)p;
+	free(p);
+	set_thread_id_slot();
+	return ts.start(ts.arg);
+}
+
+__attribute__((constructor)) static void set_main_thread_id_slot(void)
+{
+	set_thread_id_slot();
+}
+#endif
+
 int bionic_pthread_create(bionic_pthread_t *thread, const bionic_attr_t *attr, void* (*start)(void*), void *arg)
 {
 	assert(thread && (!attr || IS_MAPPED(attr)));
+#if defined(__aarch64__) && defined(__GLIBC__)
+	struct thread_start *ts = malloc(sizeof(*ts));
+	if (!ts)
+		return EAGAIN;
+	ts->start = start;
+	ts->arg = arg;
+	int ret = pthread_create((pthread_t*)thread, (attr ? attr->glibc : NULL), thread_start_trampoline, ts);
+	if (ret)
+		free(ts);
+	return ret;
+#else
 	return pthread_create((pthread_t*)thread, (attr ? attr->glibc : NULL), start, arg);
+#endif
 }
 
 /* ---------------------------------------------------------------------------------------------- *

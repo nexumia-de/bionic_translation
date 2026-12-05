@@ -78,6 +78,11 @@ ssize_t bionic___read_chk(int fd, void *buf, size_t count, size_t buf_size)
 	return read(fd, buf, count);
 }
 
+ssize_t bionic___pwrite64_chk(int fd, const void *buf, size_t count, off_t offset, size_t buf_size)
+{
+	return pwrite(fd, buf, count, offset);
+}
+
 int bionic___open_2(const char *pathname, int flags)
 {
 	flags |= O_LARGEFILE;

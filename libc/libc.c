@@ -7,6 +7,8 @@
 #include <math.h>
 #include <netdb.h> // h_errno
 #include <setjmp.h>
+#include <stdbool.h>
+#include <dlfcn.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -320,7 +322,19 @@ int bionic_sigaction(int sig, const struct bionic_sigaction *restrict act, struc
 		}
 	}
 
-	const int ret = sigaction(sig, (act ? &gact : NULL), (oact ? &goact : NULL));
+	/* On Android libsigchain interposes sigaction for app code: a handler for a signal ART claims
+	 * (SIGSEGV, SIGBUS, ...) becomes the chain's user action, called when ART's own fault handlers
+	 * do not handle the fault. Calling libc's sigaction instead replaces ART's handler in the kernel,
+	 * until ART puts it back (EnsureFrontOfChain), and the app's handler is lost or ART's crash dump
+	 * runs for faults the app expects to catch (Netflix's libccd9.so probes memory with
+	 * sigsetjmp/siglongjmp). Use sigchain_sigaction when ART's libsigchain is loaded. */
+	static int (*sigchain_sigaction_fn)(int, const struct sigaction *, struct sigaction *);
+	static bool sigchain_looked_up;
+	if (!sigchain_looked_up) {
+		sigchain_sigaction_fn = dlsym(RTLD_DEFAULT, "sigchain_sigaction");
+		sigchain_looked_up = true;
+	}
+	const int ret = (sigchain_sigaction_fn ? sigchain_sigaction_fn : sigaction)(sig, (act ? &gact : NULL), (oact ? &goact : NULL));
 
 	if (oact) {
 		*oact = (struct bionic_sigaction){0};
