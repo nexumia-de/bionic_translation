@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -154,4 +155,14 @@ FILE *bionic_fopen(char *path, const char *restrict mode)
 	if(free_path)
 		free(path);
 	return file;
+}
+
+/* Same path overrides as open() and stat(): a directory that is served from somewhere else
+ * (e.g. /system/fonts) must also be listable. */
+DIR *bionic_opendir(const char *path)
+{
+	char *to_free;
+	DIR *dir = opendir(bionic_override_path(path, &to_free));
+	free(to_free);
+	return dir;
 }
