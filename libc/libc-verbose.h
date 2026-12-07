@@ -39,12 +39,6 @@ int bionic_mkdir(const char *path, mode_t mode)
 	return mkdir(path, mode);
 }
 
-DIR *bionic_opendir(const char *path)
-{
-	verbose("%s", path);
-	return opendir(path);
-}
-
 int bionic_sprintf(char *str, const char *fmt, ...)
 {
 	va_list ap;
