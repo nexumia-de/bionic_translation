@@ -19,6 +19,15 @@
 #include <unistd.h>
 #include <limits.h>
 
+#if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
+#if !__GLIBC_PREREQ(2, 38)
+#define NEED_BIONIC_STRLCPY_CHK 1
+#include <bsd/string.h>
+#endif
+#else
+#define NEED_BIONIC_STRLCPY_CHK 1
+#endif
+
 /* musl needs these, glibc implements them (and probably did even before bionic) */
 #ifndef __GLIBC__
 
@@ -136,6 +145,18 @@ char * bionic___stpncpy_chk(char* __restrict dest, const char* __restrict src, s
 
 #endif
 
+/* glibc >= 2.38 provides a compatible __strlcpy_chk */
+#ifdef NEED_BIONIC_STRLCPY_CHK
+size_t bionic___strlcpy_chk(char *dst, const char *src, size_t size, size_t dst_len)
+{
+	if (__builtin_expect(size > dst_len, 0)) {
+		fprintf(stderr, "strlcpy: prevented write past end of buffer\n");
+		abort();
+	}
+	return strlcpy(dst, src, size);
+}
+#endif
+
 /* these exist in glibc, but have incompatible ABI */
 
 char *bionic___fgets_chk(char *dest, int supplied_size, FILE* stream, size_t dest_len_from_compiler)
@@ -246,6 +267,15 @@ ssize_t bionic___write_chk(int fd, const void* buf, size_t count, size_t buf_siz
 	}
 
 	return write(fd, buf, count);
+}
+
+void *bionic___memchr_chk(const void *s, int c, size_t n, size_t actual_size)
+{
+	if (__builtin_expect(n > actual_size, 0)) {
+		fprintf(stderr, "memchr: prevented read past end of buffer\n");
+		abort();
+	}
+	return (void *)memchr(s, c, n);
 }
 
 /* NOTE: fortify level 2 is not meant for production, so arguably if some app uses it we should
